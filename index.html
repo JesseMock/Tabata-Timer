@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mouth timer">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>Mouth exercise timer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one-column app. Plan, then set cards with arrows, a big countdown ring, controls, time left, and a setup panel whose last row is the sound pickers. */
+:root {
+  --bg: #edf0f5;
+  --surface: #ffffff;
+  --fg: #121722;
+  --muted: #566074;
+  --line: #d3d9e3;
+  --track: #dde2ea;
+  --work: #0a7667;
+  --on-work: #ffffff;
+  --rest: #4650c4;
+  --on-rest: #ffffff;
+  --font-display: 'Space Grotesk', ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1117;
+    --surface: #161c25;
+    --fg: #eef2f8;
+    --muted: #9ba6b8;
+    --line: #2a3342;
+    --track: #232b37;
+    --work: #43d6bd;
+    --on-work: #04201b;
+    --rest: #9aa3ff;
+    --on-rest: #0c1033;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1117;
+  --surface: #161c25;
+  --fg: #eef2f8;
+  --muted: #9ba6b8;
+  --line: #2a3342;
+  --track: #232b37;
+  --work: #43d6bd;
+  --on-work: #04201b;
+  --rest: #9aa3ff;
+  --on-rest: #0c1033;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+  padding-block: 20px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  --accent: var(--work);
+  --on-accent: var(--on-work);
+  -webkit-tap-highlight-color: transparent;
+}
+body[data-phase="rest"] {
+  --accent: var(--rest);
+  --on-accent: var(--on-rest);
+}
+
+.app {
+  min-height: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.plan { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+.setrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+.sets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.set {
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 6px 12px;
+  min-height: 0;
+  color: var(--fg);
+  cursor: pointer;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.set.active { border-color: var(--accent); }
+.set-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.set.active .set-label { color: var(--fg); }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.dot { width: 13px; height: 13px; border-radius: 50%; background: var(--track); }
+.dot.done { background: var(--work); }
+.dot.cur { background: var(--accent); box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+
+.dial {
+  position: relative;
+  width: min(68vw, 300px, 36vh);
+  max-width: 100%;
+  aspect-ratio: 1;
+  align-self: center;
+  display: grid;
+  place-items: center;
+}
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: var(--track); stroke-width: 5; }
+.ring-fill { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.dial-inner { position: relative; text-align: center; display: grid; gap: 2px; }
+.phase {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.count {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(80px, 26vw, 140px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.count.small { font-size: clamp(54px, 17vw, 92px); }
+
+.status { margin: 0; text-align: center; font-weight: 500; min-height: 1.4em; }
+
+.controls { display: flex; gap: 10px; }
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 16px;
+  min-height: 68px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--fg);
+  outline-offset: 3px;
+}
+#main {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+#stop {
+  padding-inline: 22px;
+  background: transparent;
+  color: var(--fg);
+  border: 1.5px solid var(--line);
+  font-weight: 600;
+}
+button:active { transform: scale(0.98); }
+#extra {
+  min-height: 52px;
+  background: transparent;
+  color: var(--fg);
+  border: 1.5px solid var(--line);
+  font-weight: 600;
+}
+#extra:disabled { opacity: 0.4; cursor: default; }
+#extra:disabled:active { transform: none; }
+
+.nav {
+  width: 44px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+}
+.nav:disabled { opacity: 0.3; cursor: default; }
+.nav:disabled:active { transform: none; }
+
+.foot {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.foot b { color: var(--fg); font-variant-numeric: tabular-nums; }
+
+.setup {
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.setup summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+.setup summary::-webkit-details-marker { display: none; }
+.setup summary span { color: var(--muted); font-weight: 500; font-size: 0.9rem; text-align: right; }
+.setup-body { display: grid; gap: 16px; padding: 4px 14px 16px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label, .field .lbl {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.field label b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+select,
+input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding-inline: 8px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  text-overflow: ellipsis;
+}
+select:disabled, input[type="number"]:disabled { opacity: 0.5; }
+.quad select.sel { border-color: var(--accent); }
+.quad .field label { font-size: 0.64rem; letter-spacing: 0.04em; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 6px 0; }
+
+.flash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.flash span {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(48px, 16vw, 96px);
+  letter-spacing: -0.02em;
+  text-align: center;
+  padding: 0 16px;
+}
+</style>
+</head>
+<body>
+
+
+<main class="app" id="app">
+  <header>
+    <h1>Mouth exercise timer</h1>
+    <p class="plan" id="plan">3 sets of 4 rounds, 10 seconds each. 1 minute rest between sets.</p>
+  </header>
+
+  <section class="setrow" aria-label="Sets">
+    <button class="nav" id="prev" type="button" aria-label="Previous set">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    </button>
+    <div class="sets" id="sets"></div>
+    <button class="nav" id="next" type="button" aria-label="Next set">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    </button>
+  </section>
+
+  <section class="dial" aria-label="Countdown">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="ring-track" cx="50" cy="50" r="46"></circle>
+      <circle class="ring-fill" id="ring" cx="50" cy="50" r="46"></circle>
+    </svg>
+    <div class="dial-inner">
+      <div class="phase" id="phase">Ready</div>
+      <div class="count" id="count">10</div>
+    </div>
+  </section>
+
+  <p class="status" id="status" aria-live="polite">Tap Start to begin Set 1 of 3.</p>
+
+  <div class="controls">
+    <button id="main" type="button">Start</button>
+    <button id="stop" type="button" hidden>Stop</button>
+  </div>
+
+  <button id="extra" type="button">1 minute rest</button>
+
+  <p class="foot">
+    <span>Time left <b id="total">4:00</b></span>
+    <span>Phone volume still applies. Keep the screen on.</span>
+  </p>
+
+  <details class="setup" id="setupBox" open>
+    <summary>Setup and sounds <span id="setupSummary">3 × 4 · 100%</span></summary>
+    <div class="setup-body">
+      <div class="pair">
+        <div class="field">
+          <label for="setsSel">Sets</label>
+          <select id="setsSel"></select>
+        </div>
+        <div class="field">
+          <label for="roundsSel">Rounds per set</label>
+          <select id="roundsSel"></select>
+        </div>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="workIn">Round seconds</label>
+          <input id="workIn" type="number" inputmode="numeric" min="3" max="99" step="1" value="10">
+        </div>
+        <div class="field">
+          <label for="restIn">Rest seconds</label>
+          <input id="restIn" type="number" inputmode="numeric" min="5" max="600" step="1" value="60">
+        </div>
+      </div>
+      <div class="field">
+        <label for="vol"><span id="volName">Volume</span> <b id="volOut">100%</b></label>
+        <input id="vol" type="range" min="0" max="100" step="5" value="100">
+      </div>
+      <div class="quad" aria-label="Sounds">
+        <div class="field">
+          <label for="sndRound">Round</label>
+          <select id="sndRound"></select>
+        </div>
+        <div class="field">
+          <label for="sndRest">Rest</label>
+          <select id="sndRest"></select>
+        </div>
+        <div class="field">
+          <label for="sndNew">New set</label>
+          <select id="sndNew"></select>
+        </div>
+        <div class="field">
+          <label for="sndFinish">Finish</label>
+          <select id="sndFinish"></select>
+        </div>
+      </div>
+    </div>
+  </details>
+</main>
+
+<div class="flash" id="flash" aria-hidden="true"><span id="flashText"></span></div>
+
+<script>
+(function () {
+  var SETS = 3, ROUNDS = 4;
+  var WORK = 10, REST = 60;
+
+  function load(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function intIn(v, lo, hi, d) { v = parseInt(v, 10); return (isNaN(v) || v < lo || v > hi) ? d : v; }
+
+  SETS = intIn(load('mouthtimer.sets', '3'), 1, 5, 3);
+  ROUNDS = intIn(load('mouthtimer.rounds', '4'), 2, 8, 4);
+  WORK = intIn(load('mouthtimer.work', '10'), 3, 99, 10);
+  REST = intIn(load('mouthtimer.rest', '60'), 5, 600, 60);
+
+  var ROUND_COLORS = ['#ffe600', '#ff3df2', '#00e5ff', '#7dff3a'];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var elSets = $('sets'), elRing = $('ring'), elPhase = $('phase'), elCount = $('count');
+  var elStatus = $('status'), elMain = $('main'), elStop = $('stop'), elTotal = $('total');
+  var elPrev = $('prev'), elNext = $('next'), elExtra = $('extra'), elPlan = $('plan');
+  var elFlash = $('flash'), elFlashText = $('flashText');
+  var elVol = $('vol'), elVolOut = $('volOut'), elSetupSummary = $('setupSummary');
+  var elSetsSel = $('setsSel'), elRoundsSel = $('roundsSel');
+  var elWorkIn = $('workIn'), elRestIn = $('restIn'), elVolName = $('volName');
+
+  var CIRC = 2 * Math.PI * 46;
+  elRing.style.strokeDasharray = CIRC;
+
+  // ---- Sequence: work rounds, with a rest after every set except the last ----
+  var phases = [];
+  function buildPhases() {
+    phases = [];
+    for (var s = 1; s <= SETS; s++) {
+      for (var r = 1; r <= ROUNDS; r++) phases.push({ type: 'work', set: s, round: r, dur: WORK });
+      if (s < SETS) phases.push({ type: 'rest', set: s, dur: REST });
+    }
+  }
+
+  // ---- Set cards and dots ----
+  var setEls = [], dotEls = [];
+  function buildSets() {
+    elSets.innerHTML = '';
+    elSets.style.gridTemplateColumns = 'repeat(' + SETS + ', minmax(0, 1fr))';
+    setEls = []; dotEls = [];
+    for (var si = 0; si < SETS; si++) {
+      var box = document.createElement('button');
+      box.type = 'button';
+      box.className = 'set';
+      box.setAttribute('aria-label', 'Go to Set ' + (si + 1));
+      box.addEventListener('click', (function (n) { return function () { goToSet(n); }; })(si + 1));
+      var label = document.createElement('div');
+      label.className = 'set-label';
+      label.textContent = 'Set ' + (si + 1);
+      var dots = document.createElement('div');
+      dots.className = 'dots';
+      for (var ri = 0; ri < ROUNDS; ri++) {
+        var d = document.createElement('span');
+        d.className = 'dot';
+        dots.appendChild(d);
+        dotEls.push(d);
+      }
+      box.appendChild(label);
+      box.appendChild(dots);
+      elSets.appendChild(box);
+      setEls.push(box);
+    }
+    var restText = (REST >= 60 && REST % 60 === 0) ? (REST / 60) + (REST === 60 ? ' minute' : ' minutes') : REST + ' seconds';
+    elPlan.textContent = SETS + (SETS === 1 ? ' set' : ' sets') + ' of ' + ROUNDS + ' rounds, ' + WORK + ' seconds each.'
+      + (SETS > 1 ? ' ' + restText + ' rest between sets.' : '');
+  }
+
+  // ---- Sound ----
+  // Beeps are small generated WAV files played through one audio element,
+  // which iPhone Safari allows once it has been started by a tap.
+  // The volume slider scales the wave itself, because iPhone ignores audio.volume.
+  var SOUNDS = {
+    classic: { label: 'Beep',       wave: 'sine',    pitch: 1,    decay: 0 },
+    square:  { label: 'Square',     wave: 'square',  pitch: 1.15, decay: 0 },
+    twotone: { label: 'Two-tone',   wave: 'twotone', pitch: 1,    decay: 0 },
+    buzz:    { label: 'Buzz',       wave: 'saw',     pitch: 0.35, decay: 0 },
+    chime:   { label: 'Chime',      wave: 'bell',    pitch: 1.5,  decay: 3.5 },
+    ping:    { label: 'Ping',       wave: 'sine',    pitch: 2,    decay: 3.5 },
+    drop:    { label: 'Water drop', wave: 'drop',    pitch: 0.6,  decay: 7 }
+  };
+  // [frequency, seconds, gap after]. The rest signal is three beeps, 0.5 s apart,
+  // so each beep lands with one of the three screen flashes.
+  var PATTERNS = {
+    start:   [[880, 0.18, 0]],
+    round:   [[880, 0.35, 0]],
+    setEnd:  [[660, 0.22, 0.28], [660, 0.22, 0.28], [660, 0.3, 0]],
+    restEnd: [[784, 0.16, 0.1], [988, 0.16, 0.1], [1175, 0.3, 0]],
+    done:    [[988, 0.2, 0.1], [988, 0.2, 0.1], [988, 0.2, 0.1], [1319, 0.6, 0]]
+  };
+  // Which sound menu each signal uses, and which signal plays when you pick one.
+  var SLOT_OF = { start: 'round', round: 'round', setEnd: 'rest', restEnd: 'newset', done: 'finish' };
+  var SLOT_IDS = { round: 'sndRound', rest: 'sndRest', newset: 'sndNew', finish: 'sndFinish' };
+  var SLOT_DEMO = { round: 'round', rest: 'setEnd', newset: 'restEnd', finish: 'done' };
+  var LEAD = 0.08, SR = 22050;
+  var uriCache = {};
+
+  var slots = { round: 'classic', rest: 'classic', newset: 'classic', finish: 'classic' };
+  var legacy = load('mouthtimer.sound', 'classic');
+  Object.keys(slots).forEach(function (k) {
+    var v = load('mouthtimer.snd.' + k, legacy);
+    slots[k] = SOUNDS[v] ? v : 'classic';
+  });
+  // Each signal has its own volume. The slider edits the one whose menu you last touched.
+  var legacyVol = intIn(load('mouthtimer.vol', '100'), 0, 100, 100);
+  var vols = {};
+  Object.keys(slots).forEach(function (k) {
+    vols[k] = intIn(load('mouthtimer.vol.' + k, String(legacyVol)), 0, 100, 100);
+  });
+  var activeSlot = 'round';
+  function volFor(name) { return vols[SLOT_OF[name]]; }
+
+  function soundFor(name) { return SOUNDS[slots[SLOT_OF[name]]]; }
+
+  function sample(snd, f, i) {
+    var t = i / SR, w = 2 * Math.PI * f * t;
+    if (snd.wave === 'square') return Math.sin(w) >= 0 ? 0.9 : -0.9;
+    if (snd.wave === 'saw') return (2 * ((f * t) % 1) - 1) * 0.85;
+    if (snd.wave === 'bell') return (Math.sin(w) + 0.45 * Math.sin(2.76 * w) + 0.2 * Math.sin(5.4 * w)) * 0.62;
+    if (snd.wave === 'twotone') {
+      var ff = (Math.floor(t / 0.07) % 2) ? f * 1.26 : f;
+      return Math.sin(2 * Math.PI * ff * t) * 0.9;
+    }
+    if (snd.wave === 'drop') {
+      // Pitch rises quickly from f to 2.5 f, like a drop landing in water.
+      var tau = 0.03;
+      var ph = 2 * Math.PI * f * (t + 1.5 * (t - tau * (1 - Math.exp(-t / tau))));
+      return Math.sin(ph) * 0.95;
+    }
+    return Math.sin(w) * 0.85 + Math.sin(2 * w) * 0.12;
+  }
+
+  function makeWavUri(name, snd, v) {
+    var pattern = PATTERNS[name], gain = v / 100;
+    var n = Math.round(LEAD * SR);
+    pattern.forEach(function (t) { n += Math.round((t[1] + t[2]) * SR); });
+    var buf = new ArrayBuffer(44 + n * 2);
+    var dv = new DataView(buf);
+    function str(o, t) { for (var i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, SR, true); dv.setUint32(28, SR * 2, true); dv.setUint16(32, 2, true);
+    dv.setUint16(34, 16, true); str(36, 'data'); dv.setUint32(40, n * 2, true);
+    var pos = Math.round(LEAD * SR);
+    pattern.forEach(function (t) {
+      var len = Math.round(t[1] * SR), fade = Math.round(0.006 * SR), f = t[0] * snd.pitch;
+      for (var i = 0; i < len; i++) {
+        var env = Math.min(1, i / fade, (len - i) / fade);
+        if (snd.decay) env *= Math.exp(-snd.decay * i / len);
+        var x = sample(snd, f, i) * env * gain;
+        dv.setInt16(44 + (pos + i) * 2, Math.max(-1, Math.min(1, x)) * 32767, true);
+      }
+      pos += len + Math.round(t[2] * SR);
+    });
+    var bytes = new Uint8Array(buf), bin = '';
+    for (var k = 0; k < bytes.length; k += 4096) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 4096));
+    }
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
+  function uri(name) {
+    var key = name + '|' + slots[SLOT_OF[name]] + '|' + volFor(name);
+    if (!uriCache[key]) uriCache[key] = makeWavUri(name, soundFor(name), volFor(name));
+    return uriCache[key];
+  }
+
+  var player = new Audio();
+  player.preload = 'auto';
+  var ctx = null;
+
+  function ensureCtx() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !ctx) ctx = new AC();
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    } catch (e) { ctx = null; }
+  }
+  function webBeep(name) {
+    if (!ctx) return;
+    try {
+      var snd = soundFor(name);
+      var type = snd.wave === 'square' ? 'square' : snd.wave === 'saw' ? 'sawtooth' : 'sine';
+      var peak = Math.max(0.0001, 0.9 * volFor(name) / 100);
+      var t = ctx.currentTime + 0.02;
+      PATTERNS[name].forEach(function (p) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), f = p[0] * snd.pitch;
+        o.type = type;
+        if (snd.wave === 'drop') {
+          o.frequency.setValueAtTime(f, t);
+          o.frequency.exponentialRampToValueAtTime(f * 2.5, t + 0.06);
+        } else {
+          o.frequency.value = f;
+        }
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + p[1]);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t); o.stop(t + p[1] + 0.02);
+        t += p[1] + p[2];
+      });
+    } catch (e) {}
+  }
+  function play(name) {
+    if (volFor(name) === 0) return;
+    try {
+      player.src = uri(name);
+      player.currentTime = 0;
+      var p = player.play();
+      if (p && p.catch) p.catch(function () { webBeep(name); });
+    } catch (e) { webBeep(name); }
+  }
+
+  // ---- Setup panel ----
+  function fillSelect(el, items) {
+    items.forEach(function (it) {
+      var o = document.createElement('option');
+      o.value = it[0]; o.textContent = it[1];
+      el.appendChild(o);
+    });
+  }
+  var soundItems = Object.keys(SOUNDS).map(function (k) { return [k, SOUNDS[k].label]; });
+  Object.keys(SLOT_IDS).forEach(function (slot) {
+    var el = $(SLOT_IDS[slot]);
+    fillSelect(el, soundItems);
+    el.addEventListener('change', function () {
+      slots[slot] = el.value;
+      save('mouthtimer.snd.' + slot, slots[slot]);
+      activeSlot = slot;
+      renderSetup();
+      ensureCtx();
+      play(SLOT_DEMO[slot]);
+    });
+  });
+  var setItems = [], roundItems = [], q;
+  for (q = 1; q <= 5; q++) setItems.push([String(q), String(q)]);
+  for (q = 2; q <= 8; q++) roundItems.push([String(q), String(q)]);
+  fillSelect(elSetsSel, setItems);
+  fillSelect(elRoundsSel, roundItems);
+
+  var SLOT_NAMES = { round: 'Round', rest: 'Rest', newset: 'New set', finish: 'Finish' };
+  function renderSetup() {
+    Object.keys(SLOT_IDS).forEach(function (slot) {
+      var el = $(SLOT_IDS[slot]);
+      el.value = slots[slot];
+      el.className = slot === activeSlot ? 'sel' : '';
+    });
+    elSetsSel.value = String(SETS);
+    elRoundsSel.value = String(ROUNDS);
+    elWorkIn.value = WORK;
+    elRestIn.value = REST;
+    elVol.value = vols[activeSlot];
+    elVolName.textContent = 'Volume · ' + SLOT_NAMES[activeSlot];
+    elVolOut.textContent = vols[activeSlot] + '%';
+    elSetupSummary.textContent = SETS + ' × ' + ROUNDS + ' · ' + WORK + 's / ' + REST + 's';
+  }
+  function selectSlot(slot) {
+    if (activeSlot !== slot) { activeSlot = slot; renderSetup(); }
+  }
+  Object.keys(SLOT_IDS).forEach(function (slot) {
+    var el = $(SLOT_IDS[slot]);
+    el.addEventListener('focus', function () { selectSlot(slot); });
+    el.addEventListener('pointerdown', function () { selectSlot(slot); });
+  });
+  elVol.addEventListener('input', function () {
+    vols[activeSlot] = parseInt(elVol.value, 10);
+    elVolOut.textContent = vols[activeSlot] + '%';
+  });
+  elVol.addEventListener('change', function () {
+    save('mouthtimer.vol.' + activeSlot, String(vols[activeSlot]));
+    ensureCtx(); play(SLOT_DEMO[activeSlot]);
+  });
+
+  // ---- Flash ----
+  // One flash for a new round. Three flashes (with three beeps) for a rest.
+  function flash(color, text, ink, count) {
+    count = count || 1;
+    elFlash.style.background = color;
+    elFlash.style.color = ink || '#0b0b0b';
+    elFlashText.textContent = text;
+    if (elFlash.animate) {
+      elFlash.animate(
+        [{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }],
+        { duration: count > 1 ? 500 : 1000, iterations: count, easing: 'ease-out' }
+      );
+    } else {
+      elFlash.style.opacity = 1;
+      setTimeout(function () { elFlash.style.opacity = 0; }, 600);
+    }
+  }
+
+  // ---- Screen wake lock (keeps the phone awake while running) ----
+  var wl = null;
+  function wake(on) {
+    try {
+      if (on) {
+        if (!wl && navigator.wakeLock) {
+          navigator.wakeLock.request('screen').then(function (l) {
+            wl = l;
+            l.addEventListener('release', function () { wl = null; });
+          }).catch(function () { wl = null; });
+        }
+      } else if (wl) {
+        wl.release(); wl = null;
+      }
+    } catch (e) { wl = null; }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && status === 'running') wake(true);
+  });
+
+  // ---- Timer state ----
+  var status = 'idle';   // idle | running | paused | done
+  var idx = 0;           // index of the current phase (or the one Start will begin with)
+  var startSet = 1;      // set that Start begins with
+  var extra = false;     // true during the stand-alone 1 minute rest
+  var EXTRA = { type: 'rest', set: 0, dur: 60 };
+  var phaseEnd = 0;      // performance.now() value when the current phase ends
+  var pausedLeft = WORK; // seconds left in the current phase while paused
+  var timer = null;
+
+  function firstIdx(n) {
+    for (var i = 0; i < phases.length; i++) {
+      if (phases[i].type === 'work' && phases[i].set === n && phases[i].round === 1) return i;
+    }
+    return 0;
+  }
+  // The set shown in the set row. During a rest it is the set that comes next.
+  function currentSet() {
+    if (extra) return 1;
+    if (status === 'idle' || status === 'done') return startSet;
+    var p = phases[Math.min(idx, phases.length - 1)];
+    return p.type === 'work' ? p.set : p.set + 1;
+  }
+  function fmt(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function phaseLeft(now) {
+    if (status === 'running') return Math.max(0, (phaseEnd - now) / 1000);
+    if (status === 'paused') return pausedLeft;
+    if (status === 'done') return 0;
+    return phases[idx].dur;
+  }
+
+  function render() {
+    var now = performance.now();
+    var p = extra ? EXTRA : phases[Math.min(idx, phases.length - 1)];
+    var left = phaseLeft(now);
+    var live = status === 'running' || status === 'paused';
+    var isRest = live && p.type === 'rest';
+    var cs = currentSet();
+
+    document.body.setAttribute('data-phase', isRest ? 'rest' : 'work');
+
+    // Ring and number
+    var progress = status === 'idle' ? 0 : status === 'done' ? 1 : 1 - left / p.dur;
+    elRing.style.strokeDashoffset = CIRC * (1 - progress);
+    elCount.className = 'count' + (isRest ? ' small' : '');
+    elCount.textContent = status === 'done' ? '0'
+      : isRest ? fmt(left) : String(Math.max(0, Math.ceil(left - 1e-6)));
+
+    // Labels
+    var label = 'Ready', msg = 'Tap Start to begin Set ' + cs + ' of ' + SETS + '.';
+    if (live) {
+      label = status === 'paused' ? 'Paused' : (isRest ? 'Rest' : 'Exercise');
+      msg = isRest
+        ? 'Rest, then Set ' + (p.set + 1) + ' of ' + SETS
+        : 'Set ' + p.set + ' of ' + SETS + ' · Round ' + p.round + ' of ' + ROUNDS;
+    } else if (status === 'done') {
+      label = 'Done';
+      msg = 'All ' + SETS + (SETS === 1 ? ' set' : ' sets') + ' finished.';
+    }
+    elPhase.textContent = label;
+    elStatus.textContent = msg;
+
+    // Time left overall
+    var rest = 0;
+    if (status !== 'done') {
+      rest = left;
+      if (!extra) for (var i = idx + 1; i < phases.length; i++) rest += phases[i].dur;
+    }
+    elTotal.textContent = fmt(rest);
+
+    // Dots and set cards
+    var workDone = 0, curWork = -1, activeSet = -1;
+    if (status === 'done') {
+      workDone = SETS * ROUNDS;
+    } else {
+      for (var j = 0; j < idx; j++) if (phases[j].type === 'work') workDone++;
+      if (p.type === 'work') { curWork = workDone; activeSet = p.set - 1; }
+      else activeSet = p.set;
+    }
+    dotEls.forEach(function (dot, k) {
+      dot.className = 'dot' + (k < workDone ? ' done' : '') + (k === curWork ? ' cur' : '');
+    });
+    setEls.forEach(function (el, k) { el.className = 'set' + (k === activeSet ? ' active' : ''); });
+
+    // Buttons
+    elMain.textContent = status === 'running' ? 'Pause'
+      : status === 'paused' ? 'Resume'
+      : status === 'done' ? 'Start again'
+      : (cs > 1 ? 'Start Set ' + cs : 'Start');
+    elStop.hidden = status === 'idle';
+    elPrev.disabled = cs <= 1;
+    elNext.disabled = cs >= SETS;
+    elExtra.disabled = extra;
+    elSetsSel.disabled = elRoundsSel.disabled = elWorkIn.disabled = elRestIn.disabled = live;
+  }
+
+  function announce(kind, next) {
+    if (kind === 'round') {
+      play('round');
+      flash(ROUND_COLORS[(next.round - 1) % ROUND_COLORS.length], 'Round ' + next.round);
+    } else if (kind === 'setEnd') {
+      play('setEnd');
+      flash('#5b6bff', 'Rest', '#ffffff', 3);
+    } else if (kind === 'restEnd') {
+      play('restEnd');
+      flash(ROUND_COLORS[0], 'Set ' + next.set + ' · Round 1');
+    } else if (kind === 'done') {
+      play('done');
+      flash('#39ff88', 'Done');
+    }
+  }
+
+  function tick() {
+    var now = performance.now(), kind = null, next = null;
+    if (extra && status === 'running' && now >= phaseEnd) {
+      extra = false; startSet = 1; status = 'idle'; idx = firstIdx(1); pausedLeft = WORK;
+      clearInterval(timer); timer = null;
+      wake(false);
+      announce('restEnd', { set: 1 });
+      render();
+      return;
+    }
+    while (status === 'running' && now >= phaseEnd) {
+      var prev = phases[idx];
+      idx++;
+      if (idx >= phases.length) {
+        status = 'done'; kind = 'done'; startSet = 1;
+        clearInterval(timer); timer = null;
+        wake(false);
+        break;
+      }
+      next = phases[idx];
+      phaseEnd += next.dur * 1000;
+      kind = prev.type === 'work' && next.type === 'work' ? 'round'
+        : prev.type === 'work' ? 'setEnd' : 'restEnd';
+    }
+    if (kind) announce(kind, next);
+    render();
+  }
+
+  function run() {
+    status = 'running';
+    clearInterval(timer);
+    timer = setInterval(tick, 100);
+    wake(true);
+  }
+  function begin() {
+    ensureCtx();
+    idx = firstIdx(startSet);
+    phaseEnd = performance.now() + phases[idx].dur * 1000;
+    play('start');
+    flash(ROUND_COLORS[0], 'Set ' + startSet + ' · Round 1');
+    run();
+    render();
+  }
+  function pause() {
+    pausedLeft = Math.max(0, (phaseEnd - performance.now()) / 1000);
+    status = 'paused';
+    clearInterval(timer); timer = null;
+    wake(false);
+    render();
+  }
+  function resume() {
+    ensureCtx();
+    phaseEnd = performance.now() + pausedLeft * 1000;
+    run();
+    render();
+  }
+  // Stop keeps your place: Start picks up at the beginning of the set you were in.
+  function stop() {
+    startSet = currentSet();
+    extra = false;
+    status = 'idle';
+    idx = firstIdx(startSet);
+    pausedLeft = WORK;
+    clearInterval(timer); timer = null;
+    wake(false);
+    render();
+  }
+  // Arrows: go to the start of the previous or next set.
+  function jump(delta) { goToSet(currentSet() + delta); }
+  // Tap a set card (or use the arrows) to go to the start of that set, also from a rest or the 1 minute rest.
+  // Tapping the set you are already exercising in does nothing, so a stray tap can't restart it.
+  function goToSet(n) {
+    if (n < 1 || n > SETS) return;
+    var cur = phases[Math.min(idx, phases.length - 1)];
+    if (!extra && (status === 'running' || status === 'paused') && cur.type === 'work' && cur.set === n) return;
+    if (status === 'running' || status === 'paused') {
+      extra = false;
+      idx = firstIdx(n);
+      if (status === 'running') {
+        phaseEnd = performance.now() + phases[idx].dur * 1000;
+        play('start');
+        flash(ROUND_COLORS[0], 'Set ' + n + ' · Round 1');
+      } else {
+        pausedLeft = phases[idx].dur;
+      }
+    } else {
+      startSet = n;
+      status = 'idle';
+      idx = firstIdx(n);
+    }
+    render();
+  }
+  // Extra rest: a stand-alone 1 minute timer from wherever you are. It ends back at Set 1, ready to start.
+  function startExtra() {
+    if (extra) return;
+    ensureCtx();
+    extra = true;
+    idx = 0;
+    phaseEnd = performance.now() + EXTRA.dur * 1000;
+    announce('setEnd');
+    run();
+    render();
+  }
+
+  // Changing sets or rounds starts fresh at Set 1.
+  function applyPlan(s, r, w, rs) {
+    if (status === 'running' || status === 'paused') return;
+    SETS = s; ROUNDS = r; WORK = w; REST = rs;
+    save('mouthtimer.sets', String(SETS));
+    save('mouthtimer.rounds', String(ROUNDS));
+    save('mouthtimer.work', String(WORK));
+    save('mouthtimer.rest', String(REST));
+    buildPhases(); buildSets();
+    status = 'idle'; startSet = 1; extra = false;
+    idx = firstIdx(1); pausedLeft = WORK;
+    renderSetup(); render();
+  }
+  elSetsSel.addEventListener('change', function () {
+    applyPlan(intIn(elSetsSel.value, 1, 5, SETS), ROUNDS, WORK, REST);
+  });
+  elRoundsSel.addEventListener('change', function () {
+    applyPlan(SETS, intIn(elRoundsSel.value, 2, 8, ROUNDS), WORK, REST);
+  });
+  elWorkIn.addEventListener('change', function () {
+    applyPlan(SETS, ROUNDS, intIn(elWorkIn.value, 3, 99, WORK), REST);
+  });
+  elRestIn.addEventListener('change', function () {
+    applyPlan(SETS, ROUNDS, WORK, intIn(elRestIn.value, 5, 600, REST));
+  });
+
+  function onMain() {
+    if (status === 'running') pause();
+    else if (status === 'paused') resume();
+    else begin();
+  }
+  elMain.addEventListener('click', onMain);
+  elStop.addEventListener('click', stop);
+  elExtra.addEventListener('click', startExtra);
+  elPrev.addEventListener('click', function () { jump(-1); });
+  elNext.addEventListener('click', function () { jump(1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.target !== document.body) return;
+    if (e.code === 'Space') { e.preventDefault(); onMain(); }
+    else if (e.code === 'ArrowLeft') jump(-1);
+    else if (e.code === 'ArrowRight') jump(1);
+  });
+
+  buildPhases();
+  buildSets();
+  renderSetup();
+  render();
+})();
+</script>
+
+</body>
+</html>
